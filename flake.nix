@@ -73,7 +73,8 @@
         cp -r usr/share/* $out/share/
 
         substituteInPlace $out/share/applications/goose.desktop \
-          --replace-fail "/usr/lib/goose/Goose" "$out/bin/goose-desktop"
+          --replace-fail "/usr/lib/goose/Goose" "$out/bin/goose-desktop" \
+          --replace-fail "Icon=/usr/share/pixmaps/goose.png" "Icon=$out/share/pixmaps/goose.png"
 
         makeWrapper $out/opt/goose-desktop/Goose $out/bin/goose-desktop \
           --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.bash pkgs.python3 pkgs.coreutils pkgs.curl ]} \
