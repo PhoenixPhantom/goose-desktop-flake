@@ -69,17 +69,20 @@
       installPhase = ''
         mkdir -p $out/bin $out/opt $out/share
 
-        # Copy the application from usr/lib/goose to opt/goose-desktop
         cp -r usr/lib/goose $out/opt/goose-desktop
+        cp -r usr/share/* $out/share/
 
-        # Copy share files (desktop entries, icons, etc.)
-        if [ -d usr/share ]; then
-          cp -r usr/share/* $out/share/ || true
-        fi
+        substituteInPlace $out/share/applications/goose.desktop \
+          --replace-fail "/usr/lib/goose/Goose" "$out/bin/goose-desktop"
 
-        # Make the wrapper for the main binary
         makeWrapper $out/opt/goose-desktop/Goose $out/bin/goose-desktop \
           --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.bash pkgs.python3 pkgs.coreutils pkgs.curl ]} \
+          --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [
+            pkgs.libglvnd
+            pkgs.mesa
+            pkgs.stdenv.cc.cc.lib
+            pkgs.zlib
+          ]} \
           --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations}}"
       '';
 
