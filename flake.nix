@@ -18,73 +18,94 @@
 
       nativeBuildInputs = with pkgs; [
         dpkg
+        libarchive
         autoPatchelfHook
         makeWrapper
-        wrapGAppsHook3
+        asar
+        jq
       ];
 
       buildInputs = with pkgs; [
         stdenv.cc.cc.lib
-        glibc
-        zlib
-        openssl
         nss
         nspr
-        atk
-        at-spi2-atk
-        libglvnd
         cups
         dbus
         expat
-        fontconfig
-        freetype
         gdk-pixbuf
         glib
         gtk3
-        mesa
         pango
         libdrm
         libxkbcommon
         libgbm
         libx11
         libxcomposite
-        libxcursor
         libxdamage
         libxext
         libxfixes
-        libxi
         libxrandr
-        libxrender
-        libxscrnsaver
-        libxtst
         libxcb
         alsa-lib
         systemd
+        cairo
+        vulkan-loader
+        libGL
+        libxshmfence
+        libxkbfile
+        at-spi2-core
+      ];
+
+      runtimeDependencies = with pkgs; [
+        pciutils
+        libpulseaudio
+        pipewire
+        libsecret
+        libnotify
+      ];
+
+      appendRunpaths = [
+        "${pkgs.lib.getLib pkgs.libGL}/lib"
+        "${pkgs.lib.getLib pkgs.vulkan-loader}/lib"
+        "${pkgs.addDriverRunpath.driverLink}/lib"
       ];
 
       unpackPhase = ''
+        runHook preUnpack
         ${pkgs.dpkg}/bin/dpkg-deb --fsys-tarfile $src | ${pkgs.libarchive}/bin/bsdtar -xf -
+        runHook postUnpack
       '';
 
       installPhase = ''
+        runHook preInstall
         mkdir -p $out/bin $out/opt $out/share
 
         cp -r usr/lib/goose $out/opt/goose-desktop
-        cp -r usr/share/* $out/share/
+        resourcesDir="$out/opt/goose-desktop/resources"
+        asar extract "$resourcesDir/app.asar" app-unpacked
+        cp ${./wayland-fix.cjs} app-unpacked/wayland-fix.cjs
+        jq '._origMain = (.main // "index.js") | .main = "wayland-fix.cjs"' \
+          app-unpacked/package.json > app-unpacked/package.json.tmp
+        mv app-unpacked/package.json.tmp app-unpacked/package.json
+
+        if [ -d "$resourcesDir/app.asar.unpacked" ]; then
+          asar pack app-unpacked "$resourcesDir/app.asar" --unpack "{*.node,*.so,*.so.*}"
+        else
+          asar pack app-unpacked "$resourcesDir/app.asar"
+        fi
+        rm -rf app-unpacked
+
+        cp -r usr/share/{applications,pixmaps} $out/share/
 
         substituteInPlace $out/share/applications/goose.desktop \
           --replace-fail "/usr/lib/goose/Goose" "$out/bin/goose-desktop" \
           --replace-fail "Icon=/usr/share/pixmaps/goose.png" "Icon=$out/share/pixmaps/goose.png"
 
         makeWrapper $out/opt/goose-desktop/Goose $out/bin/goose-desktop \
-          --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.bash pkgs.python3 pkgs.coreutils pkgs.curl ]} \
-          --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [
-            pkgs.libglvnd
-            pkgs.mesa
-            pkgs.stdenv.cc.cc.lib
-            pkgs.zlib
-          ]} \
-          --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations}}"
+          --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.python3 pkgs.curl ]} \
+          --prefix VK_ADD_DRIVER_FILES : "${pkgs.addDriverRunpath.driverLink}/share/vulkan/icd.d" \
+          --add-flags "\''${WAYLAND_DISPLAY:+--ozone-platform=wayland}"
+         runHook postInstall
       '';
 
       meta = with pkgs.lib; {
@@ -97,11 +118,11 @@
     };
     devShells.${system}.default = pkgs.mkShell {
        name = "goose-desktop";
-       buildInputs = [ self.packages.${system}.default ];
+       packages = [ self.packages.${system}.default ];
     };
     overlays = {
        default = final: prev: {
-          goose-desktop = self.packages.${system}.default;
+          goose-desktop = self.packages.${prev.stdenv.hostPlatform.system}.default;
        };
     };
   };
