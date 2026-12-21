@@ -102,7 +102,7 @@
           --replace-fail "Icon=/usr/share/pixmaps/goose.png" "Icon=$out/share/pixmaps/goose.png"
 
         makeWrapper $out/opt/goose-desktop/Goose $out/bin/goose-desktop \
-          --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.python3 pkgs.curl ]} \
+          --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.python3 pkgs.curl pkgs.uv pkgs.nodejs ]} \
           --prefix VK_ADD_DRIVER_FILES : "${pkgs.addDriverRunpath.driverLink}/share/vulkan/icd.d" \
           --add-flags "\''${WAYLAND_DISPLAY:+--ozone-platform=wayland}"
          runHook postInstall
